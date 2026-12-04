@@ -1,0 +1,38 @@
+{
+  "manifest_version": 3,
+  "name": "GET FAILED · LENS QA",
+  "description": "Ручная запись сбоя на выбранной вкладке и повтор учебных сценариев LENS.",
+  "version": "2.0.1",
+  "minimum_chrome_version": "118",
+  "permissions": [
+    "activeTab",
+    "scripting",
+    "storage",
+    "webRequest"
+  ],
+  "action": {
+    "default_title": "GET FAILED · LENS QA",
+    "default_popup": "popup.html",
+    "default_icon": {
+      "16": "icons/mark-16.png",
+      "24": "icons/mark-24.png",
+      "32": "icons/mark-32.png"
+    }
+  },
+  "background": {
+    "service_worker": "worker.js"
+  },
+  "host_permissions": [
+    "https://lens-portfolio-qa.kadamar.chatgpt.site/*",
+    "https://get-failed-reports.kadamar.chatgpt.site/*"
+  ],
+  "icons": {
+    "16": "icons/mark-16.png",
+    "32": "icons/mark-32.png",
+    "48": "icons/mark-48.png",
+    "128": "icons/mark-128.png"
+  },
+  "optional_host_permissions": [
+    "http://127.0.0.1:47635/*"
+  ]
+}

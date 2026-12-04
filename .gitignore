@@ -1,0 +1,8 @@
+.env
+.env.*
+.DS_Store
+node_modules/
+*.zip
+*.mp4
+.continue/
+.vscode/
