@@ -1,31 +1,15 @@
 <!doctype html>
 <html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>GET FAILED</title><link rel="stylesheet" href="popup.css"><script defer src="report-ai.js"></script><script defer src="popup.js"></script></head>
 <body>
-<header class="topbar"><img class="mark" src="icons/mark-32.png" alt=""><h1>Get Failed<span>.</span></h1><span class="build">LENS / QA</span></header>
+<header class="topbar"><img class="mark" src="icons/mark-32.png" alt=""><h1>Get Failed<span>.</span></h1><span class="build">РУЧНАЯ ЗАПИСЬ</span></header>
 <main>
-<div class="stand"><span id="stand-state" class="stand-state"><i></i><span id="stand-text">Открой стенд</span></span><a id="open-fixture" href="https://lens-portfolio-qa.kadamar.chatgpt.site/qa" target="_blank" rel="noopener">Стенд LENS ↗</a></div>
-<div class="modebar" aria-label="Режим проверки"><button id="mode-auto" type="button" aria-controls="auto-panel" aria-pressed="true">Автопрогон</button><button id="mode-manual" type="button" aria-controls="manual-panel" aria-pressed="false">Ручная запись</button></div>
+<div class="stand"><span id="stand-state" class="stand-state"><i></i><span id="stand-text">Проверяем вкладку</span></span><a id="open-fixture" href="https://lens-portfolio-qa.kadamar.chatgpt.site/practice" target="_blank" rel="noopener">Демо LENS ↗</a></div>
 <p id="banner" role="status" hidden></p>
-<section class="panel" id="auto-panel" aria-labelledby="auto-title">
-<div id="auto-scene" class="scene" data-phase="idle">
-<img class="scene-photo" src="lens-cover.webp" alt="">
-<div class="scene-copy"><p id="scene-kicker" class="scene-kicker">LENS · Тестовый стенд</p><h2 id="auto-title">Проверить<br>портфолио</h2><p id="scene-caption">Два кейса и фильтр работ</p></div>
-</div>
-<button class="primary run" id="auto-start" type="button" disabled><svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M8 5v10l7-5-7-5Z" fill="currentColor"/></svg><span>Запустить автопрогон</span></button>
-<p id="auto-status" role="status" hidden></p>
-<div id="metrics" hidden aria-hidden="true"><div><b id="metric-pass">0</b><span>прошло</span></div><div><b id="metric-fail">0</b><span>сбоя</span></div><div><b id="metric-skip">0</b><span>без результата</span></div></div>
-<div class="result-head" id="result-head" hidden><h3>Сценарии</h3><button class="export" id="auto-export" type="button" hidden>Скачать .md <span>↓</span></button></div>
-<ul id="auto-cases" hidden></ul>
-<div id="share" hidden><button class="secondary" id="share-save" type="button">Сохранить по ссылке</button>
-<p id="share-note">По ссылке будут видны только результаты автопрогона, без ручных заметок.</p>
-<p id="share-status" role="status" hidden></p>
-<div id="share-links" hidden><a id="share-open" target="_blank" rel="noopener">Открыть отчёт</a><button type="button" class="secondary" id="share-copy">Скопировать ссылку</button></div></div>
-</section>
-<div id="manual-panel" hidden>
+<div id="manual-panel">
 <section class="panel">
 <p class="manual-stage" id="stage">Запись</p>
 <h2 id="heading">Запиши сбой</h2>
-<p id="guide" class="guide">Открой стенд, начни запись и повтори проблему.</p>
+<p id="guide" class="guide">Открой любую обычную веб-страницу, начни запись и повтори сбой.</p>
 <p id="origin" hidden></p>
 <button class="primary" id="start" type="button" disabled>Записать эту вкладку</button>
 <button class="primary stop" id="stop" type="button" hidden>Остановить запись</button>
@@ -53,7 +37,6 @@
 <ol id="events"></ol>
 <p id="empty" hidden>Событий нет. Начни запись и повтори проблему.</p>
 <figure id="snapshot-preview" hidden><img id="snapshot-img" alt="Локальный снимок вкладки"><figcaption><a id="snapshot-download" download="get-failed-screenshot.jpg">Скачать снимок</a><button type="button" id="snapshot-remove">Удалить снимок</button></figcaption></figure>
-<section id="recorded-replay" hidden><h3>Повторить на LENS</h3><ol id="recorded-steps"></ol><p id="replay-note"></p><button class="secondary" id="replay" type="button">Повторить записанное</button></section>
 <label for="expected">Что должно было произойти?</label>
 <textarea id="expected" maxlength="500" rows="2" placeholder="Например: открывается страница кейса"></textarea>
 <label for="actual">Что произошло?</label>
@@ -63,5 +46,5 @@
 </section>
 </div>
 </main>
-<footer><span class="local-dot"></span>Ручные заметки остаются в Chrome <span>v2.0.1</span></footer>
+<footer><span class="local-dot"></span>Ручные заметки остаются в Chrome <span>v2.0.2</span></footer>
 </body></html>

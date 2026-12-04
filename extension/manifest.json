@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
-  "name": "GET FAILED · LENS QA",
-  "description": "Ручная запись сбоя на выбранной вкладке и повтор учебных сценариев LENS.",
-  "version": "2.0.1",
+  "name": "GET FAILED",
+  "description": "Записывает действия и технические сбои только в выбранной вкладке после запуска пользователем.",
+  "version": "2.0.2",
   "minimum_chrome_version": "118",
   "permissions": [
     "activeTab",
@@ -11,7 +11,7 @@
     "webRequest"
   ],
   "action": {
-    "default_title": "GET FAILED · LENS QA",
+    "default_title": "GET FAILED",
     "default_popup": "popup.html",
     "default_icon": {
       "16": "icons/mark-16.png",
@@ -23,8 +23,7 @@
     "service_worker": "worker.js"
   },
   "host_permissions": [
-    "https://lens-portfolio-qa.kadamar.chatgpt.site/*",
-    "https://get-failed-reports.kadamar.chatgpt.site/*"
+    "https://lens-portfolio-qa.kadamar.chatgpt.site/*"
   ],
   "icons": {
     "16": "icons/mark-16.png",

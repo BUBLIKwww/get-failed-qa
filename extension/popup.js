@@ -1,73 +1,9 @@
 const $ = id => document.getElementById(id);
 let record = null;
 let busy = false;
-let fixtureReady = false;
-let autoResult = null;
-let autoTimer = null;
+let manualReady = false;
 let aiTimer = null;
 let aiRunShown = null;
-const REPORT_ORIGIN = "https://get-failed-reports.kadamar.chatgpt.site";
-let sharedRun = null;
-let sharePending = false;
-function displayShare() {
-  const link = sharedRun?.checkedAt === autoResult?.checkedAt ? sharedRun?.url : null;
-  $("share-links").hidden = !link;
-  $("share-save").disabled = sharePending;
-  $("share-save").textContent = sharePending ? "Сохраняем…" : link ? "Отчёт сохранён" : "Сохранить по ссылке";
-  $("share-save").hidden = Boolean(link);
-  if(link) $("share-open").href = link;
-}
-function sayShare(message) {
-  $("share-status").textContent = message;
-  $("share-status").hidden = !message;
-}
-void chrome.storage.session.get("qaSharedReport").then(data=>{sharedRun=data.qaSharedReport;displayShare();}).catch(()=>{});
-$("share-save").onclick = async () => {
-  if (sharePending || autoResult?.replay || autoResult?.cases?.length !== 3) return;
-  const snapshot = autoResult;
-  const scope = snapshot.cases[1];
-  const evidence = /HTTP ([1-5][0-9]{2})$/.exec(scope.evidence || "");
-  sharePending = true;
-  sayShare("");
-  displayShare();
-  try {
-    const response = await fetch(REPORT_ORIGIN+"/api/reports",{
-      method:"POST",headers:{"Content-Type":"application/json"},credentials:"omit",redirect:"error",signal:AbortSignal.timeout(8000),
-      body:JSON.stringify({states:snapshot.cases.map(item=>item.state),http:evidence?Number(evidence[1]):null})
-    });
-    if(!response.ok) throw Error("report unavailable");
-    const {path} = await response.json();
-    if(typeof path!=="string" || !/^\/r\/[0-9a-f]{32}$/.test(path)) throw Error("invalid link");
-    sharedRun = {checkedAt:snapshot.checkedAt,url:REPORT_ORIGIN+path};
-    await chrome.storage.session.set({qaSharedReport:sharedRun});
-    sayShare("Готово. Ссылка открывается без расширения.");
-  } catch {
-    sayShare("Сохранить не удалось. Попробуй ещё раз или скачай .md.");
-  } finally { sharePending = false; displayShare(); }
-};
-$("share-copy").onclick = async () => {
-  const link = $("share-open").href;
-  try { await navigator.clipboard.writeText(link); sayShare("Ссылка скопирована."); }
-  catch { sayShare("Можно открыть отчёт и скопировать адрес из строки Chrome."); }
-};
-let initialMode = true;
-let lastAuto = "";
-function showMode(mode) {
-  const manual = mode === "manual";
-  const next = $(manual ? "manual-panel" : "auto-panel");
-  const changed = next.hidden;
-  $("auto-panel").hidden = manual;
-  $("manual-panel").hidden = !manual;
-  $("mode-auto").setAttribute("aria-pressed", String(!manual));
-  $("mode-manual").setAttribute("aria-pressed", String(manual));
-  $("mode-manual").parentElement.classList.toggle("manual", manual);
-  if (changed) {
-    next.classList.remove("reveal");
-    requestAnimationFrame(() => { if (!next.hidden) next.classList.add("reveal"); });
-  }
-}
-$("mode-auto").onclick = () => showMode("auto");
-$("mode-manual").onclick = () => showMode("manual");
 const send = async (type, fields={}) => {
   const response = await chrome.runtime.sendMessage({type, ...fields});
   if (!response?.ok) throw Error(response?.error ?? "Расширение не ответило. Перезапусти popup.");
@@ -111,7 +47,7 @@ function eventList(id,events,rec) {
 function render(state) {
   const previous = record;
   record = state.record;
-  fixtureReady = state.manualReady;
+  manualReady = state.manualReady;
   const stopped = Boolean(record && !record.active);
   $("stage").textContent = record?.active ? "● Идёт запись" : stopped ? "Локальный черновик" : "В текущей вкладке";
   $("heading").textContent = record?.active ? "Запись идёт" : stopped ? "Баг-репорт готов к проверке" : "Запиши сбой";
@@ -119,13 +55,9 @@ function render(state) {
   $("origin").textContent = record?.origin ?? state.origin ?? "";
   $("origin").hidden = !$("origin").textContent;
   $("start").hidden = Boolean(record);
-  $("start").disabled = busy || !fixtureReady;
-  $("stand-text").textContent = fixtureReady ? "Стенд открыт" : "Открой стенд для проверки";
-  $("stand-state").classList.toggle("ready", fixtureReady);
-  if (initialMode) {
-    initialMode = false;
-    showMode((record && !state.autoRunning || !state.ready && state.manualReady) ? "manual" : "auto");
-  }
+  $("start").disabled = busy || !manualReady;
+  $("stand-text").textContent = manualReady ? "Текущая вкладка доступна" : "Открой обычный сайт";
+  $("stand-state").classList.toggle("ready", manualReady);
   $("stop").hidden = !record?.active;
   $("snapshot").hidden = !record?.active;
   $("snapshot").disabled = !state.sameTab;
@@ -135,12 +67,6 @@ function render(state) {
   $("snapshot-preview").hidden = !shot;
   if(shot) { $("snapshot-img").src = shot; $("snapshot-download").href = shot; }
   else { $("snapshot-img").removeAttribute("src"); $("snapshot-download").removeAttribute("href"); }
-  $("recorded-replay").hidden = !state.steps?.length;
-  $("recorded-steps").replaceChildren(...(state.steps??[]).map(label=>{
-    const li = document.createElement("li"); li.textContent = label; return li;
-  }));
-  $("replay-note").textContent = state.ready ? "Будут повторены только показанные шаги на стенде." : "Чтобы повторить шаги, открой стенд LENS.";
-  $("replay").disabled = state.autoRunning || !state.ready;
   $("report").hidden = !stopped;
   const events = record?.events ?? [];
   eventList("events",events.filter(e=>!isSignal(e)),record);
@@ -167,7 +93,6 @@ function render(state) {
   }
   refreshAiPreview();
   if(stopped) void readAi();
-  renderAuto(state);
   if (record?.reason) announce(record.reason);
   else if (record?.truncated) announce("Лимит записи: показаны первые 60 событий.");
 }
@@ -178,7 +103,7 @@ async function doAction(action) {
   announce("");
   try { await action(); }
   catch (error) { announce(error.message); }
-  finally { busy = false; $("start").disabled = !fixtureReady || Boolean(autoTimer); }
+  finally { busy = false; $("start").disabled = !manualReady; }
 }
 const persist = () => send("draft",{expected:$("expected").value, actual:$("actual").value});
 const report = () => {
@@ -200,7 +125,6 @@ const report = () => {
 $("start").onclick = () => doAction(async () => { await send("start"); await refresh(); });
 $("snapshot").onclick = () => doAction(async () => { await send("snapshot"); await refresh(); });
 $("snapshot-remove").onclick = () => doAction(async () => { await send("remove-snapshot"); await refresh(); });
-$("replay").onclick = () => doAction(async () => { await send("replay"); showMode("auto"); await refresh(); });
 $("stop").onclick = () => doAction(async () => { await send("stop"); await refresh(); });
 $("reset").onclick = () => doAction(async () => { await send("reset"); await refresh(); });
 for (const key of ["expected","actual"]) $(key).oninput = () => {refreshAiPreview();persist().catch(error => announce(error.message));};
@@ -267,103 +191,5 @@ $("export").onclick = () => {
   link.href = url; link.download="get-failed-report.md"; link.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
   announce("Отчёт подготовлен к скачиванию.");
-};
-const autoLabel = {pass:"Прошло",fail:"Сбой",skip:"Не удалось проверить"};
-function renderAuto(state) {
-  autoResult = state.auto;
-  const running = Boolean(state.autoRunning);
-  const items = !running ? autoResult?.cases ?? [] : [];
-  const phase = running ? "running" : items.length ? "finished" : autoResult?.error ? "error" : "idle";
-  $("auto-scene").dataset.phase = phase;
-  const failures = items.filter(item=>item.state==="fail").length;
-  const skipped = items.filter(item=>item.state==="skip").length;
-  const title = {running:"Проверяем портфолио",finished:failures ? "Найдены сбои" : skipped ? "Прогон завершён" : "Сбоев не найдено",error:"Прогон прерван",idle:"Проверить портфолио"}[phase];
-  if ($("auto-title").dataset.title !== title) { $("auto-title").dataset.title = title; if (phase==="idle") $("auto-title").replaceChildren("Проверить",document.createElement("br"),"портфолио"); else $("auto-title").textContent = title; }
-  $("scene-kicker").textContent = phase === "finished" ? autoResult?.replay ? "LENS · Повтор записи" : "LENS · Результат" : "LENS · Тестовый стенд";
-  $("scene-caption").textContent = running ? "Проверка идёт в открытой вкладке" : items.length ? "Проверено сценариев: " + items.length : "Два кейса и фильтр работ";
-  $("auto-start").disabled = !state.ready || running || Boolean(record?.active);
-  $("auto-start").querySelector("span").textContent = running ? "Проверка идёт" : items.length ? "Повторить автопрогон" : "Запустить автопрогон";
-  $("auto-start").classList.toggle("running", running);
-  if (running) $("start").disabled = true;
-  const num = flag => items.filter(item => item.state === flag).length;
-  const status = running ? "Не закрывай вкладку стенда." :
-    autoResult?.error || (items.length ? "Прошло: " + num("pass") + " · Сбоев: " + num("fail") + " · Без результата: " + num("skip") : !state.ready ? "Открой стенд LENS, чтобы начать." : "");
-  $("auto-status").textContent = status;
-  $("auto-status").classList.toggle("result-announcement",Boolean(items.length));
-  $("auto-status").hidden = !status;
-  $("auto-cases").hidden = !items.length;
-  $("auto-export").hidden = !items.length;
-  $("result-head").hidden = !items.length;
-  $("share").hidden = items.length !== 3 || Boolean(autoResult?.replay);
-  if (running) sayShare("");
-  displayShare();
-  $("auto-panel").classList.toggle("has-result",Boolean(items.length));
-  $("metrics").hidden = !items.length;
-  for (const flag of ["pass","fail","skip"]) $("metric-"+flag).textContent = String(num(flag));
-  const signature = JSON.stringify([running, autoResult?.checkedAt, items]);
-  if (signature !== lastAuto) {
-    lastAuto = signature;
-    const firstFail = items.findIndex(item => item.state === "fail");
-    $("auto-cases").replaceChildren(...items.map((item, index) => {
-      const row = document.createElement("li");
-      row.className = "auto-" + item.state + " case-row";
-      row.style.setProperty("--i", index);
-      const seq = document.createElement("span");
-      seq.setAttribute("aria-hidden", "true");
-      seq.className = "case-index";
-      seq.textContent = String(index + 1).padStart(2, "0");
-      const details = document.createElement("details");
-      const summary = document.createElement("summary");
-      const title = document.createElement("strong");
-      title.textContent = item.title;
-      const badge = document.createElement("span");
-      badge.className = "case-badge";
-      badge.textContent = " · " + autoLabel[item.state];
-      summary.append(seq,title,badge);
-      const body = document.createElement("div");
-      body.className = "case-body";
-      for (const [label,value] of [["Ожидалось",item.expected],["Факт",item.actual],["Браузер",item.evidence]]) {
-        if (!value) continue;
-        const line = document.createElement("p");
-        const prefix = document.createElement("strong");
-        prefix.textContent = label + ": ";
-        line.append(prefix, document.createTextNode(value));
-        if (label === "Браузер") line.className = "case-evidence";
-        body.append(line);
-      }
-      details.append(summary,body);
-      details.open = index === firstFail;
-      details.addEventListener("toggle", () => body.classList.toggle("reveal", details.open));
-      row.append(details);
-      return row;
-    }));
-    $("metrics").classList.toggle("reveal", Boolean(items.length));
-  }
-  if (autoTimer) clearTimeout(autoTimer);
-  autoTimer = running ? setTimeout(() => {
-    autoTimer = null;
-    void refresh().catch(error => announce(error.message));
-  }, 300) : null;
-}
-$("auto-start").onclick = () => doAction(async () => {
-  $("auto-start").disabled = true;
-  try { await send("autorun"); }
-  finally { await refresh(); }
-});
-$("auto-export").onclick = () => {
-  if (!autoResult?.cases?.length) return;
-  const lines = ["# Автопрогон GET FAILED", "", "Стенд: " + autoResult.page,
-    "Время: " + new Date(autoResult.checkedAt).toISOString(),
-    ...autoResult.cases.flatMap(item => ["", "## " + item.title + " — " + autoLabel[item.state],
-      "Ожидалось: " + item.expected, "Факт: " + item.actual, ...(item.evidence ? ["Браузер: " + item.evidence] : [])]),
-    "", "Отчёт никуда не отправлен.", ""];
-  const url = URL.createObjectURL(new Blob([lines.join("\n")],{type:"text/markdown;charset=utf-8"}));
-  const link = document.createElement("a");
-  link.href = url; link.download = "get-failed-autorun.md"; link.click();
-  const button = $("auto-export");
-  button.classList.remove("exported");
-  requestAnimationFrame(() => { button.classList.add("exported"); });
-  announce("Отчёт передан в загрузки Chrome.");
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
 };
 void refresh().catch(error => announce(error.message));

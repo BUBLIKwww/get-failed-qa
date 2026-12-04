@@ -4,10 +4,9 @@ const isFixture = url => Boolean(url && url.origin === DEMO_ORIGIN && DEMO_PATH.
 const KEY = "portfolioRecording";
 const SHOT = "manualScreenshot";
 const AI_KEY = "manualExplanation";
-const fixtureSteps = {"Открыть кейс SCOPE":"scope","Открыть кейс After Hours":"after","Фильтр Айдентика":"brand"};
 const clickKinds = new Set(["Кнопка","Ссылка","Переключатель","Элемент интерфейса"]);
 const MAX = 60;
-const MESSAGE_NAMES = new Set(["status", "start", "stop", "reset", "draft", "autorun", "replay", "snapshot", "remove-snapshot", "ai-start", "ai-status"]);
+const MESSAGE_NAMES = new Set(["status", "start", "stop", "reset", "draft", "snapshot", "remove-snapshot", "ai-start", "ai-status"]);
 const EXTENSION_POPUP = chrome.runtime.getURL("popup.html");
 const cleanLabel = value => String(value ?? "").replace(/[\u0000-\u001f\u007f]/g, " ").trim().slice(0, 100);
 const maskLabel = value => String(value??"")
@@ -31,10 +30,7 @@ function safeRoute(raw, origin) {
   } catch { return ""; }
 }
 const cleanText = value => typeof value === "string" ? value.slice(0, 500) : "";
-const AUTO_KEY = "portfolioAutoResult";
-let autoCapture = null;
-let autoRunning = false;
-if (typeof importScripts === "function") { importScripts("autorun.js"); importScripts("report-ai.js"); }
+if (typeof importScripts === "function") { importScripts("report-ai.js"); }
 let queue = Promise.resolve();
 const serial = fn => {
   const operation = queue.then(fn);
@@ -153,10 +149,8 @@ async function command(message, sender) {
   if (message.type === "status") {
     const tab = await active();
     const url = httpUrl(tab?.url);
-    return {record:record??null,origin:url?.origin??null,ready:isFixture(url),manualReady:Boolean(url && tab?.id!=null),sameTab:tab?.id===record?.tabId,
-      hasSnapshot:Boolean(record?.hasSnapshot), shot:record && !record.active && record.hasSnapshot ? (await chrome.storage.session.get(SHOT))[SHOT] : null,
-      steps:record?.demo && !record.active ? [...new Set(record.events.filter(e=>e.kind==="click" && Object.hasOwn(fixtureSteps,e.label)).map(e=>e.label))] : [],
-      autoRunning,auto:(await chrome.storage.session.get(AUTO_KEY))[AUTO_KEY]??null};
+    return {record:record??null,origin:url?.origin??null,manualReady:Boolean(url && tab?.id!=null),sameTab:tab?.id===record?.tabId,
+      hasSnapshot:Boolean(record?.hasSnapshot), shot:record && !record.active && record.hasSnapshot ? (await chrome.storage.session.get(SHOT))[SHOT] : null};
   }
   if (message.type === "ai-status") {
     const result=(await chrome.storage.session.get(AI_KEY))[AI_KEY];
@@ -191,42 +185,7 @@ async function command(message, sender) {
     })().catch(console.error);
     return task;
   }
-  if (message.type === "autorun" || message.type === "replay") {
-    if (record?.active || autoRunning) throw Error("Сначала дождись завершения текущей проверки или записи.");
-    const tab = await active();
-    const url = httpUrl(tab?.url);
-    if (!isFixture(url) || tab?.id == null) throw Error("Открой стенд LENS, чтобы запустить проверку.");
-    const replay = message.type === "replay";
-    const steps = replay && record?.demo && !record.active ?
-      [...new Set(record.events.filter(e=>e.kind==="click" && Object.hasOwn(fixtureSteps,e.label)).map(e=>fixtureSteps[e.label]))] : null;
-    if (replay && !steps?.length) throw Error("Нет записанных шагов, поддерживаемых на стенде.");
-    autoRunning = true;
-    const capture = {tabId:tab.id, status:null};
-    autoCapture = capture;
-    void (async () => {
-      let result;
-      try {
-        const [injected] = await chrome.scripting.executeScript({target:{tabId:tab.id}, func:checkPortfolio, args:[DEMO_ORIGIN,steps]});
-        if (!Array.isArray(injected?.result)) throw Error("Не удалось проверить эту вкладку. Открой учебный стенд заново.");
-        const cases = injected.result;
-        if (capture.status != null) {
-          const scope = cases.find(item => item.title === "Загрузка SCOPE");
-          if (scope) {
-            scope.evidence = "GET /fixtures/scope-case.json → HTTP " + capture.status;
-            if (capture.status >= 400) scope.state = "fail";
-          }
-        }
-        result = {checkedAt:Date.now(), page:DEMO_ORIGIN + "/qa", cases, replay};
-      } catch {
-        result = {checkedAt:Date.now(), error:"Проверка прервалась. Оставь вкладку стенда открытой и попробуй снова."};
-      }
-      try { await chrome.storage.session.set({[AUTO_KEY]:result}); }
-      finally { autoCapture = null; autoRunning = false; }
-    })().catch(console.error);
-    return true;
-  }
   if (message.type === "start") {
-    if (autoRunning) throw Error("Сначала дождись окончания автопрогона.");
     if (record?.active) throw Error("Сначала останови текущую запись.");
     if (record) throw Error("Сначала очисти предыдущий черновик.");
     const tab = await active();
@@ -237,7 +196,7 @@ async function command(message, sender) {
     let result;
     try {
       [result] = await chrome.scripting.executeScript({target:{tabId:tab.id}, func:startCapture, args:[nonce,url.origin,demo]});
-    } catch { throw Error("Chrome не предоставил доступ. Открой расширение на вкладке портфолио."); }
+    } catch { throw Error("Chrome не предоставил доступ. Нажми значок GET FAILED прямо на нужной вкладке."); }
     if (!result?.result) throw Error("Не удалось начать запись в этой вкладке.");
     const next = {tabId:tab.id, origin:url.origin, path:safeRoute(url.href,url.origin), demo, nonce, active:true, startedAt:Date.now(), events:[], expected:"", actual:""};
     await set(next);
@@ -283,8 +242,6 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
 });
 chrome.webRequest.onCompleted.addListener(details => {
   if (details.tabId < 0 || details.frameId !== 0) return;
-  if (autoCapture && details.tabId === autoCapture.tabId && details.initiator === DEMO_ORIGIN &&
-      details.url === DEMO_ORIGIN + "/fixtures/scope-case.json") autoCapture.status = details.statusCode;
   if (details.statusCode < 400 || details.statusCode > 599) return;
   const url = httpUrl(details.url);
   // Only test evidence from the owned fixture namespace can enter a report.
