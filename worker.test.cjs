@@ -6,7 +6,7 @@ const assert = require("node:assert/strict");
 const crypto = require("node:crypto");
 const origin = "https://lens-portfolio-qa.kadamar.chatgpt.site";
 const popupUrl = "chrome-extension://example/popup.html";
-const make = () => {
+const make = (local = {}) => {
   const handlers = {}, data = {}, scriptResults = {approval: true, url:origin + "/qa?private=y"};
   const event = id => ({addListener: fn => handlers[id] = fn});
   const chrome = {
@@ -14,7 +14,10 @@ const make = () => {
     action:{setBadgeBackgroundColor:async()=>{}, setBadgeText:async()=>{}},
     tabs:{query: async () => [{url:scriptResults.url,id:12}],onUpdated:event("update"),onRemoved:event("remove")},
     scripting:{executeScript:async ()=>[{result:scriptResults.approval}]},
-    storage:{session:{get:async()=>data,set:async patch=>Object.assign(data,patch),remove:async key=>delete data[key]}},
+    storage:{
+      session:{get:async()=>data,set:async patch=>Object.assign(data,patch),remove:async key=>delete data[key]},
+      local:{get:async()=>local,set:async patch=>Object.assign(local,patch),remove:async key=>delete local[key]}
+    },
     webRequest:{onCompleted:event("http")},permissions:{contains:async()=>true}
   };
   const context = vm.createContext({chrome,URL,console,crypto,AbortSignal,fetch:(...args)=>scriptResults.fetch(...args)});
@@ -158,4 +161,20 @@ test("the removed automated commands cannot be invoked through the worker", asyn
   const state=(await send({type:"status"})).data;
   assert.equal(state.manualReady,true);
   assert.equal(Object.hasOwn(state,"auto"),false);
+});
+
+test("only stopped drafts persist across browser restarts; reset removes the backup", async () => {
+  const local = {};
+  const first = make(local).send;
+  await first({type:"start"});
+  assert.equal((await make(local).send({type:"status"})).data.record, null);
+  await first({type:"stop"});
+  await first({type:"draft",expected:"Имя проверки",actual:"Учебная ошибка"});
+  const second=make(local).send;
+  const restored=(await second({type:"status"})).data.record;
+  assert.equal(restored.expected,"Имя проверки");
+  assert.equal(restored.active,false);
+  assert.equal(restored.hasSnapshot,false);
+  await second({type:"reset"});
+  assert.equal((await make(local).send({type:"status"})).data.record,null);
 });

@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "GET FAILED",
   "description": "Записывает действия и технические сбои только в выбранной вкладке после запуска пользователем.",
-  "version": "2.0.2",
+  "version": "2.0.3",
   "minimum_chrome_version": "118",
   "permissions": [
     "activeTab",

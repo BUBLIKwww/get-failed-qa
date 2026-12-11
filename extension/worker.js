@@ -37,8 +37,16 @@ const serial = fn => {
   queue = operation.catch(() => {});
   return operation;
 };
-const get = async () => (await chrome.storage.session.get(KEY))[KEY];
-const set = record => chrome.storage.session.set({[KEY]: record});
+const SAVED = "lastStoppedReport";
+const get = async () => (await chrome.storage.session.get(KEY))[KEY] ??
+  (await chrome.storage.local.get(SAVED))[SAVED];
+const set = async record => {
+  if (!record.active) {
+    const {hasSnapshot, ...report} = record;
+    await chrome.storage.local.set({[SAVED]: {...report, hasSnapshot:false}});
+  }
+  await chrome.storage.session.set({[KEY]: record});
+};
 function httpUrl(href) {
   try {
     const url = new URL(href);
@@ -224,6 +232,7 @@ async function command(message, sender) {
     return stopped;
   }
   if (message.type === "reset" && record && !record.active) {
+    await chrome.storage.local.remove(SAVED);
     await chrome.storage.session.remove(KEY);
     await chrome.storage.session.remove(SHOT);
     await chrome.storage.session.remove(AI_KEY);

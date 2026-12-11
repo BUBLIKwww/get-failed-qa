@@ -21,8 +21,12 @@ const GF_AI = (() => {
     return JSON.stringify(data,null,2);
   }
   function explainEvidence(record) {
-    const found=record?.events?.find(e=>e.kind==="http" || e.kind==="status") ??
-      record?.events?.find(e=>e.kind==="resource" || e.kind==="script");
+    const events = record?.events ?? [];
+    const status = e => e.kind==="http" || e.kind==="status";
+    const diagnostic = e => status(e) || e.kind==="resource" || e.kind==="script";
+    const found = events.find(e=>status(e) && Number.isFinite(e.afterStep)) ??
+      events.find(e=>diagnostic(e) && Number.isFinite(e.afterStep)) ??
+      events.find(status) ?? events.find(diagnostic);
     if(!found) return null;
     const types={img:"Изображение",script:"Скрипт",link:"Файл страницы",css:"Стиль",font:"Шрифт",video:"Видео",audio:"Аудио",fetch:"Запрос",xmlhttprequest:"Запрос"};
     const path=found.resource||found.path||"";
